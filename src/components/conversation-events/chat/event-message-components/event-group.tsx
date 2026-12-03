@@ -13,11 +13,11 @@ import { LoaderCircle } from "lucide-react";
 import { ActionEvent, OpenHandsEvent } from "#/types/agent-server/core";
 import {
   isActionEvent,
-  isACPToolCallEvent,
   isAgentErrorEvent,
   isObservationEvent,
   isUserRejectObservation,
 } from "#/types/agent-server/type-guards";
+import { getLiveActivityStatus } from "#/hooks/use-live-activity-status";
 import { I18nKey } from "#/i18n/declaration";
 import {
   getEventGroupSummaryParts,
@@ -98,6 +98,28 @@ export function EventGroup({
     return null;
   }
 
+  // The live summary and spinner only claim a reply is coming. A failed run or
+  // a user interrupt leaves the agent RUNNING until it is continued, but the
+  // next activity is the user's, so the live group settles on its summary
+  // instead of spinning forever.
+  const { isThinking, hasRunningToolCall } = getLiveActivityStatus(
+    isLive,
+    lookupSource,
+  );
+  // Observations from later turns reuse a tool call id, so only the last
+  // observation of each action settles it.
+  const lastObservationActionIds = new Set(
+    lookupSource
+      .filter(isObservationEvent)
+      .map((event) => event.action_id)
+      .filter((actionId) => actionId !== undefined),
+  );
+  const live = isLive && isThinking;
+  const busy =
+    session?.phase === "pending" ||
+    session?.phase === "connecting" ||
+    (session?.phase !== "failed" && hasRunningToolCall);
+
   let summary: React.ReactNode = getEventGroupSummaryParts(
     events,
     lookupSource,
@@ -132,7 +154,7 @@ export function EventGroup({
     );
   }
 
-  if (isLive) {
+  if (live) {
     // An action still in the UI events is in flight, unless an AgentErrorEvent
     // resolved it (that event renders on its own and never replaces it).
     const erroredToolCallIds = new Set(
@@ -140,9 +162,9 @@ export function EventGroup({
     );
     const running = events.find(
       (event) =>
-        (isActionEvent(event) && !erroredToolCallIds.has(event.tool_call_id)) ||
-        (isACPToolCallEvent(event) &&
-          (event.status === "pending" || event.status === "in_progress")),
+        isActionEvent(event) &&
+        !erroredToolCallIds.has(event.tool_call_id) &&
+        !lastObservationActionIds.has(event.tool_call_id),
     );
     summary = running ? (
       <PathInteractiveContext.Provider value={false}>
@@ -163,10 +185,6 @@ export function EventGroup({
     singleTool && isObservationEvent(singleTool)
       ? getObservationResult(singleTool)
       : undefined;
-  const busy =
-    session?.phase === "pending" ||
-    session?.phase === "connecting" ||
-    (session?.phase !== "failed" && isLive);
 
   return (
     // Agent text carries a large top margin for paragraph spacing; trim it

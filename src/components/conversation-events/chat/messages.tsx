@@ -17,11 +17,14 @@ import { useAgentState, usePlanningAgentState } from "#/hooks/use-agent-state";
 import { AgentState } from "#/types/agent-state";
 import {
   isActionEvent,
+  isAskUserActionEvent,
   isObservationEvent,
   isPlanningFileEditorObservationEvent,
   isStreamingDeltaEvent,
+  isUserMessageEvent,
   isUserRejectObservation,
 } from "#/types/agent-server/type-guards";
+import { getLiveActivityStatus } from "#/hooks/use-live-activity-status";
 import { EventMessage } from "./event-message";
 import { usePlanPreviewEvents } from "./hooks/use-plan-preview-events";
 import {
@@ -437,12 +440,22 @@ export const Messages: React.FC<MessagesProps> = React.memo(
       ? renderedItemKey(visibleTailItem)
       : undefined;
 
+    // "Thinking" is a term of art: a failed step or a user interrupt leaves the
+    // agent RUNNING until it is continued, but nothing is coming, so it may
+    // only be claimed while a reply to the last prompt is actually in flight.
+    // Between steps the live trailing group names the next step and spins, so
+    // the extra line is only for the first reply after a prompt.
+    const thinking = getLiveActivityStatus(
+      isAgentRunning,
+      allEvents,
+    ).isThinking;
     const showThinkingLine =
-      isAgentRunning &&
+      thinking &&
       visibleTailItem?.kind !== "group" &&
-      !(
-        messages.length && isStreamingDeltaEvent(messages[messages.length - 1])
-      );
+      !!allEvents[allEvents.length - 1] &&
+      !isStreamingDeltaEvent(allEvents[allEvents.length - 1]) &&
+      (isUserMessageEvent(allEvents[allEvents.length - 1]) ||
+        isAskUserActionEvent(allEvents[allEvents.length - 1]));
 
     const renderEventMessage = (
       event: OHEvent,

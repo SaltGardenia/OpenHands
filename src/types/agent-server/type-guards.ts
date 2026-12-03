@@ -126,6 +126,22 @@ export const isUserMessageEvent = (
   isMessageEvent(event) && event.llm_message.role === "user";
 
 /**
+ * Type guard function to check if an event is an action asking the user for
+ * input, which starts a fresh prompt in the transcript.
+ */
+export const isAskUserActionEvent = (event: OpenHandsEvent): boolean =>
+  isActionEvent(event) &&
+  (event.action.kind === "AskUserAction" ||
+    event.action.kind === "AskUserForConversationAction");
+
+/**
+ * Type guard function to check if an event is a user prompt: a message the
+ * user sent, or the question that prompted it.
+ */
+export const isUserPromptEvent = (event: OpenHandsEvent): boolean =>
+  isUserMessageEvent(event) || isAskUserActionEvent(event);
+
+/**
  * Type guard function to check if an event is an action event
  */
 export const isActionEvent = (event: OpenHandsEvent): event is ActionEvent =>
