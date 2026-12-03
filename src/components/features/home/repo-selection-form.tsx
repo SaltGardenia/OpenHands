@@ -177,7 +177,9 @@ export function RepositorySelectionForm({
     );
   };
 
-  // Render the branch selector
+  // Render the branch selector. It waits for the repository's default branch:
+  // a picker with no branch to show would only list a search for a name
+  // fragment, so a branch the user typed nowhere could be preselected (#15543).
   const renderBranchSelector = () => {
     const defaultBranch = selectedRepository?.main_branch || null;
     return (
@@ -189,7 +191,7 @@ export function RepositorySelectionForm({
         onBranchSelect={handleBranchSelection}
         defaultBranch={defaultBranch}
         className="max-w-full"
-        disabled={!selectedRepository || isLoadingSettings}
+        disabled={!selectedRepository || !defaultBranch || isLoadingSettings}
       />
     );
   };

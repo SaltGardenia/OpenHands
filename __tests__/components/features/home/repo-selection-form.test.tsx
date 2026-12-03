@@ -93,6 +93,20 @@ vi.mock("react-router", async (importActual) => ({
   useNavigate: vi.fn(),
 }));
 
+// The branch picker renders a stable stub so the form's decision about when
+// to show it is what these tests observe.
+vi.mock(
+  "../../../../src/components/features/home/git-branch-dropdown/git-branch-dropdown",
+  () => ({
+    GitBranchDropdown: (props: { disabled?: boolean }) => (
+      <div
+        data-testid="git-branch-dropdown"
+        data-disabled={String(!!props.disabled)}
+      />
+    ),
+  }),
+);
+
 vi.mock("#/hooks/query/use-git-repositories", () => ({
   useGitRepositories: () => mockUseGitRepositories(),
 }));
@@ -108,7 +122,7 @@ const mockOnRepoSelection = vi.fn();
 const renderForm = (
   storeOverrides: Partial<{
     recentRepositories: GitRepository[];
-    lastSelectedProvider: 'gitlab' | null;
+    lastSelectedProvider: "gitlab" | null;
   }> = {},
 ) => {
   // Set up the store state before rendering
@@ -196,6 +210,42 @@ describe("RepositorySelectionForm", () => {
     expect(screen.getByText("Failed to load data")).toBeInTheDocument();
   });
 
+  it("disables the branch picker until the repository's default branch is known", async () => {
+    // A repository whose list entry carries no default branch (e.g. Bitbucket
+    // Data Center): there is nothing to show yet, so the picker must not open
+    // and let a branch the user never chose be listed (#15543).
+    mockUseGitRepositories.mockReturnValue({
+      data: {
+        pages: [
+          {
+            items: [
+              {
+                id: "1",
+                full_name: "user/no-default",
+                git_provider: "bitbucket",
+                is_public: true,
+                main_branch: null,
+              },
+            ],
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+      onLoadMore: vi.fn(),
+    });
+
+    renderForm();
+
+    expect(await screen.findByTestId("git-branch-dropdown")).toHaveAttribute(
+      "data-disabled",
+      "true",
+    );
+  });
+
   it("should call the search repos API when searching a URL", async () => {
     const MOCK_SEARCH_REPOS: GitRepository[] = [
       {
@@ -208,7 +258,10 @@ describe("RepositorySelectionForm", () => {
 
     // Create a spy on the API call
     const searchGitReposSpy = vi.spyOn(GitService, "searchGitRepositories");
-    searchGitReposSpy.mockResolvedValue({ items: MOCK_SEARCH_REPOS, next_page_id: null });
+    searchGitReposSpy.mockResolvedValue({
+      items: MOCK_SEARCH_REPOS,
+      next_page_id: null,
+    });
 
     mockUseGitRepositories.mockReturnValue({
       data: { pages: [] },
@@ -306,5 +359,4 @@ describe("RepositorySelectionForm", () => {
       screen.queryByTestId("git-provider-dropdown"),
     ).not.toBeInTheDocument();
   });
-
 });
